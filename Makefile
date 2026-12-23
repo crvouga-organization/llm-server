@@ -43,9 +43,9 @@ help:
 	@echo ""
 	@echo "Proxy:"
 	@echo "  make proxy-install -> bun install in proxy/"
-	@echo "  make proxy-dev     -> bun server locally (vault personal/dev)"
+	@echo "  make proxy-dev     -> bun server locally (vault dev)"
 	@echo "  make proxy-check   -> type-check proxy"
-	@echo "  make proxy-test    -> usage tracking e2e + query tests (vault personal/dev)"
+	@echo "  make proxy-test    -> usage tracking e2e + query tests (vault dev)"
 	@echo "  make proxy-db      -> run database migrations"
 	@echo ""
 	@echo "Chat:"
@@ -202,7 +202,7 @@ proxy-check:
 	@cd "$(CURDIR)/proxy" && bun run check
 
 proxy-test:
-	@cd "$(CURDIR)/proxy" && vault run --project personal --config dev -- bun test
+	@cd "$(CURDIR)/proxy" && vault run --config dev -- bun test
 
 proxy-db:
 	@cd "$(CURDIR)/proxy" && vault run --config prd -- bash database/setup.sh

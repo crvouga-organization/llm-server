@@ -111,11 +111,15 @@ Transparent forwarder to the LLM server with request logging. For `/v1/chat/comp
 `/v1/messages`, the proxy injects `enable_thinking: false` unless the client opts into
 reasoning (see **Thinking mode** above).
 
-Requires [Bun](https://bun.sh) for local dev. Production deploys run via **Publish image** → infra deploy-pipeline on push to `main` (Vault secret: `DATABASE_URL`).
+Requires [Bun](https://bun.sh) for local dev. The repository hosts the proxy itself:
+[`platform.json`](platform.json) declares the `llm-proxy` service and **Deploy**
+([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)) deploys it on push to `main`
+(platform secret: `DATABASE_URL`). Redeploy with `gh workflow run deploy.yml`. The proxy's
+Vault documents are `secret/apps/crvouga-organization/llm-server/{dev,prd}` (see `.vault.yaml`).
 
 ```bash
 make proxy-install
-make proxy-dev     # local Bun server (vault personal/dev)
+make proxy-dev     # local Bun server (vault dev)
 make proxy-check   # type-check
 make proxy-db      # run database migrations
 ```

@@ -1,0 +1,19 @@
+{
+  "services": {
+    "llm-proxy": {
+      "build": {
+        "dockerfile": "proxy/Dockerfile",
+        "context": "proxy"
+      },
+      "hostname": "llm-proxy.chrisvouga.dev",
+      "port": 8080,
+      "health_path": "/ui",
+      "env": {
+        "PORT": "8080"
+      },
+      "platform": [
+        "DATABASE_URL"
+      ]
+    }
+  }
+}

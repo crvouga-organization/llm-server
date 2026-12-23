@@ -6,7 +6,7 @@ export function requireDatabaseUrl(): string {
   const url = process.env.DATABASE_URL;
   if (!url) {
     throw new Error(
-      'DATABASE_URL is not set. Run tests with: vault run --project personal --config dev -- bun test',
+      'DATABASE_URL is not set. Run tests with: vault run --config dev -- bun test',
     );
   }
   return url;
