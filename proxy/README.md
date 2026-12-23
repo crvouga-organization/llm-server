@@ -23,7 +23,7 @@ shared values come from the platform's `secret/platform/{dev,prd}`:
 | `OPENAI_API_KEY` | `secret/apps/crvouga-organization/llm-server/{dev,prd}` | API key the CI smoke tests send to the public API |
 
 CI reads the `dev` documents with the Vault JWT role `app-ci`. Production runtime env is
-declared in [`platform.json`](../platform.json) and injected by the platform on deploy.
+declared in [`hosting.json`](../hosting.json) and injected by the platform on deploy.
 Write this repository's own values with an operator login, e.g.
 `vault kv patch -mount=secret apps/crvouga-organization/llm-server/prd NAME=-`.
 
@@ -61,7 +61,7 @@ Write this repository's own values with an operator login, e.g.
 
 ## Deployment
 
-This repository hosts itself on the personal platform. [`platform.json`](../platform.json)
+This repository hosts itself on the personal platform. [`hosting.json`](../hosting.json)
 declares the `llm-proxy` Railway service (built from `proxy/Dockerfile`, served at
 `llm-proxy.chrisvouga.dev`), and push to `main` runs **Deploy**
 ([`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml)), which builds

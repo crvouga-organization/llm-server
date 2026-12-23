@@ -112,7 +112,7 @@ Transparent forwarder to the LLM server with request logging. For `/v1/chat/comp
 reasoning (see **Thinking mode** above).
 
 Requires [Bun](https://bun.sh) for local dev. The repository hosts the proxy itself:
-[`platform.json`](platform.json) declares the `llm-proxy` service and **Deploy**
+[`hosting.json`](hosting.json) declares the `llm-proxy` service and **Deploy**
 ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)) deploys it on push to `main`
 (platform secret: `DATABASE_URL`). Redeploy with `gh workflow run deploy.yml`. The proxy's
 Vault documents are `secret/apps/crvouga-organization/llm-server/{dev,prd}` (see `.vault.yaml`).
