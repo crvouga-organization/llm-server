@@ -14,13 +14,18 @@ The upstream backend URL and optional auth headers are stored in `llm_proxy.conf
 
 ## Prerequisites
 
-Vault secrets at `secret/personal/dev` (used by CI on push to `main`):
+This repository owns its Vault documents `secret/apps/crvouga-organization/llm-server/{dev,prd}`;
+shared values come from the platform's `secret/platform/{dev,prd}`:
 
-| Secret | Purpose |
-|--------|---------|
-| `DATABASE_URL` | PostgreSQL connection string (standard `postgres://` URL; any Postgres, e.g. PlanetScale) |
+| Secret | Source | Purpose |
+|--------|--------|---------|
+| `DATABASE_URL` | `secret/platform/{dev,prd}` | Shared PostgreSQL connection string (the proxy keeps to the `llm_proxy` schema) |
+| `OPENAI_API_KEY` | `secret/apps/crvouga-organization/llm-server/{dev,prd}` | API key the CI smoke tests send to the public API |
 
-Production runtime env is synced from Vault via infra deploy-pipeline.
+CI reads the `dev` documents with the Vault JWT role `app-ci`. Production runtime env is
+declared in [`hosting.json`](../hosting.json) and injected by the platform on deploy.
+Write this repository's own values with an operator login, e.g.
+`vault kv patch -mount=secret apps/crvouga-organization/llm-server/prd NAME=-`.
 
 ## Setup
 
@@ -49,7 +54,6 @@ Production runtime env is synced from Vault via infra deploy-pipeline.
 4. **Run locally**:
    ```bash
    vault login
-   vault setup --project personal --config dev
    bun run dev
    ```
 
@@ -57,7 +61,13 @@ Production runtime env is synced from Vault via infra deploy-pipeline.
 
 ## Deployment
 
-Push to `main` runs **Publish image** (migrations + `ghcr.io/crvouga/chrisvouga-llm-proxy`) and dispatches infra **Deploy Pipeline**.
+This repository hosts itself on the personal platform. [`hosting.json`](../hosting.json)
+declares the `llm-proxy` Railway service (built from `proxy/Dockerfile`, served at
+`llm-proxy.chrisvouga.dev`), and push to `main` runs **Deploy**
+([`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml)), which builds
+`ghcr.io/crvouga/chrisvouga-llm-proxy` and applies this repository's own OpenTofu state.
+Redeploy with `gh workflow run deploy.yml`. Database migrations are not part of a deploy;
+run `make proxy-db` (Vault `prd`) when the schema changes.
 
 ```bash
 docker run -e DATABASE_URL='...' -p 8080:8080 ghcr.io/crvouga/chrisvouga-llm-proxy:latest
@@ -76,7 +86,6 @@ docker run -e DATABASE_URL='...' -p 8080:8080 ghcr.io/crvouga/chrisvouga-llm-pro
 
 ```bash
 vault login
-vault setup --project personal --config dev
 bun run dev
 bun run check
 ```

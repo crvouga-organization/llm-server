@@ -43,10 +43,10 @@ jobs:
           url: https://vault.chrisvouga.dev
           method: jwt
           path: jwt
-          role: github-actions
+          role: app-ci
           jwtGithubAudience: https://vault.chrisvouga.dev
           secrets: |
-            secret/data/personal/dev OPENAI_API_KEY | OPENAI_API_KEY
+            secret/data/apps/crvouga-organization/llm-server/dev OPENAI_API_KEY | OPENAI_API_KEY
 
       - name: Setup Python
         uses: actions/setup-python@v5

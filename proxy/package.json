@@ -5,7 +5,7 @@
   "scripts": {
     "gh": "open https://github.com/crvouga-organization/llm-server/actions",
     "start": "bun run src/server.ts",
-    "start:vault": "vault run --project personal --config dev -- bun run src/server.ts",
+    "start:vault": "vault run --config dev -- bun run src/server.ts",
     "dev": "bun run build:ui && bash scripts/dev.sh",
     "build:ui": "vite build",
     "dev:ui": "vite",
@@ -14,7 +14,7 @@
     "format": "prettier --write \"src/**/*.{ts,tsx}\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx}\"",
     "test": "bun run build:ui && bun test",
-    "test:vault": "vault run --project personal --config dev -- bun test"
+    "test:vault": "vault run --config dev -- bun test"
   },
   "dependencies": {
     "@heroui/react": "^3.2.0",
