@@ -34,3 +34,12 @@ proxy/.wrangler/
 .DS_Store
 .idea/
 .vscode/
+
+# Local OpenTofu working files and sensitive inputs
+.terraform/
+*.tfplan
+*.tfstate*
+*.tfvars
+*.tfvars.json
+*.backend.json
+app-secrets.json

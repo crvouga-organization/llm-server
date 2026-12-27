@@ -98,7 +98,7 @@ def _fetch_vault_secrets_via_cli(cfg) -> dict:
         die(
             "Could not fetch secrets via vault CLI.\n"
             f"  Path: {cfg.vault_mount}/{_vault_secret_path(cfg)}\n"
-            "  Run: vault login && vault setup --project personal --config dev\n"
+            "  Run: vault login\n"
             f"  stderr: {result.stderr.strip()}"
         )
 
@@ -116,6 +116,8 @@ def fetch_vault_secrets(cfg):
         _apply_vault_secrets(cfg, os.environ, "environment")
         return
 
+    if not cfg.vault_addr:
+        die("Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID or configure VAULT_ADDR")
     secrets = _fetch_vault_secrets_via_api(cfg)
     if secrets:
         _apply_vault_secrets(cfg, secrets, "Vault API")
@@ -128,7 +130,7 @@ def fetch_vault_secrets(cfg):
 
     die(
         "No Vault credentials found.\n"
-        "  Option 1: vault login && vault setup --project personal --config dev\n"
-        "  Option 2: VAULT_TOKEN=hvs.xxx (read-only token from secret-store repo)\n"
+        "  Option 1: vault login\n"
+        "  Option 2: set VAULT_TOKEN for this project\n"
         f"  Path: {cfg.vault_mount}/{_vault_secret_path(cfg)}"
     )

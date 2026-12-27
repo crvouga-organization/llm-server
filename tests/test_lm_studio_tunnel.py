@@ -18,6 +18,8 @@ def _load_lmstudio():
 def test_config_defaults():
     config_mod, _ = _load_lmstudio()
     cfg = config_mod.Config()
+    assert cfg.vault_addr == ""
+    assert cfg.vault_project == "llm-server"
     assert cfg.lm_studio_port == 1234
     assert cfg.cf_tunnel_hostname == "llm.chrisvouga.dev"
     assert cfg.cf_tunnel_name == "llm"

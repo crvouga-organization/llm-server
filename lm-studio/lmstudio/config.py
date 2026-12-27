@@ -8,9 +8,9 @@ from pathlib import Path
 @dataclass
 class Config:
     vault_token: str = ""
-    vault_addr: str = "https://vault.chrisvouga.dev"
+    vault_addr: str = ""
     vault_mount: str = "secret"
-    vault_project: str = "personal"
+    vault_project: str = "llm-server"
     vault_config: str = "dev"
 
     cf_api_token: str = ""

@@ -3,6 +3,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 
 def _load_spark():
@@ -102,14 +103,11 @@ def test_vllm_quant_config_compat_strips_scale_dtype():
             }
         }
         (snap / "config.json").write_text(json.dumps(config))
-        original = model_compat._repo_snapshot_dir
-        model_compat._repo_snapshot_dir = lambda _m: snap
-        try:
+        with patch.object(model_compat, "_repo_snapshot_dir", return_value=snap):
             cfg = mod.config.Config()
             cfg.helper_dir = Path(tmp) / "helper"
             model_compat.ensure_vllm_quant_config_compat(cfg)
-        finally:
-            model_compat._repo_snapshot_dir = original
+            mount = model_compat.vllm_quant_config_mount(cfg)
 
         patched_path = model_compat._vllm_compat_config_path(cfg)
         patched = json.loads(patched_path.read_text())
@@ -118,12 +116,11 @@ def test_vllm_quant_config_compat_strips_scale_dtype():
         ]
         assert "scale_dtype" not in group
         assert "zp_dtype" not in group
-        mount = model_compat.vllm_quant_config_mount(cfg)
         assert mount is not None
 
 
 def test_hf_download_failure_hint_gated_repo():
-    mod = _load_spark()
+    _load_spark()
     engine_vllm = importlib.import_module("spark.engine_vllm")
     output = (
         "GatedRepoError: 403 Client Error.\n"
@@ -148,3 +145,9 @@ def test_vllm_no_speculative_when_disabled():
         assert "--speculative-config" not in args
     finally:
         os.environ.pop("VLLM_NO_SPECULATIVE", None)
+
+def test_server_has_no_implicit_credential_server():
+    mod = _load_spark()
+    cfg = mod.config.Config()
+    assert cfg.vault_addr == ""
+    assert cfg.vault_project == "llm-server"

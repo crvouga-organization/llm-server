@@ -1,16 +1,157 @@
 name: Deploy
-# Hosts this repository on the personal platform: builds the images in
-# hosting.json and applies this repository's own OpenTofu state.
 on:
   push:
     branches: [main]
   workflow_dispatch: {}
 permissions:
   contents: read
-  id-token: write
-concurrency:
-  group: deploy
-  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+env:
+  CHECK_JSONSCHEMA_VERSION: "0.40.0"
 jobs:
+  manifest:
+    name: Read manifest
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      builds: ${{ steps.read.outputs.builds }}
+      deploy: ${{ steps.read.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read manifest
+        id: read
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          bash scripts/check-hosting.sh
+          pipx run --spec "check-jsonschema==${CHECK_JSONSCHEMA_VERSION}" check-jsonschema \
+            --schemafile hosting.schema.json hosting.json
+          builds="$(jq -c '[.services | to_entries[] | select(.value.build != null)
+            | {name: .key, dockerfile: (.value.build.dockerfile // "./Dockerfile"), context: (.value.build.context // ".")}]' hosting.json)"
+          echo "builds=${builds}" >> "$GITHUB_OUTPUT"
+          deploy=false
+          if [[ "$REF" == "refs/heads/${DEFAULT_BRANCH}" && ( "$EVENT" == push || "$EVENT" == workflow_dispatch ) ]]; then
+            deploy=true
+          fi
+          echo "deploy=${deploy}" >> "$GITHUB_OUTPUT"
+          echo "Manifest is valid. Deploy: ${deploy}."
+  build:
+    name: Build ${{ matrix.service.name }}
+    needs: manifest
+    if: needs.manifest.result == 'success' && needs.manifest.outputs.deploy == 'true' && needs.manifest.outputs.builds != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.manifest.outputs.builds) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.service.context }}
+          file: ${{ matrix.service.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          pull: true
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=registry,ref=docker.io/${{ secrets.DOCKER_USERNAME }}/${{ github.event.repository.name }}-${{ matrix.service.name }}:buildcache
+          cache-to: type=registry,ref=docker.io/${{ secrets.DOCKER_USERNAME }}/${{ github.event.repository.name }}-${{ matrix.service.name }}:buildcache,mode=max,ignore-error=true
+          tags: |
+            docker.io/${{ secrets.DOCKER_USERNAME }}/${{ github.event.repository.name }}-${{ matrix.service.name }}:latest
+            docker.io/${{ secrets.DOCKER_USERNAME }}/${{ github.event.repository.name }}-${{ matrix.service.name }}:${{ github.sha }}
   deploy:
-    uses: crvouga-organization/personal/.github/workflows/app.yml@main
+    name: Deploy
+    needs: [manifest, build]
+    if: >-
+      !cancelled() && needs.manifest.result == 'success' && needs.manifest.outputs.deploy == 'true'
+      && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: deploy-${{ github.repository }}
+      cancel-in-progress: false
+    env:
+      TF_VAR_railway_token: ${{ secrets.RAILWAY_TOKEN }}
+      TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      TF_VAR_planetscale_service_token_id: ${{ secrets.PLANETSCALE_SERVICE_TOKEN_ID }}
+      TF_VAR_planetscale_service_token: ${{ secrets.PLANETSCALE_SERVICE_TOKEN }}
+      TF_VAR_state_passphrase: ${{ secrets.STATE_PASSPHRASE }}
+      TF_VAR_repository: ${{ github.repository }}
+      TF_VAR_project_name: ${{ github.event.repository.name }}
+      TF_VAR_image_owner: ${{ secrets.DOCKER_USERNAME }}
+      TF_VAR_image_prefix: ${{ github.event.repository.name }}
+      TF_VAR_postgres_organization: ${{ secrets.PLANETSCALE_ORGANIZATION }}
+      TF_VAR_primary_zone: ${{ vars.PRIMARY_ZONE }}
+      TF_VAR_database_name: ${{ vars.DATABASE_NAME }}
+      TF_VAR_zones: ${{ vars.ZONE_IDS }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.STATE_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.STATE_SECRET_ACCESS_KEY }}
+      AWS_EC2_METADATA_DISABLED: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.0
+          tofu_wrapper: false
+      - name: Configure state and inputs
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          : "${TF_VAR_database_name:?Set DATABASE_NAME before deploying the proxy}"
+          umask 077
+          jq -n --arg bucket "${{ secrets.STATE_BUCKET }}" \
+                --arg endpoint "https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com" \
+                --arg key "app.tfstate" '{
+            bucket: $bucket, key: $key, region: "auto", endpoints: { s3: $endpoint },
+            skip_credentials_validation: true, skip_region_validation: true,
+            skip_requesting_account_id: true, skip_metadata_api_check: true,
+            use_path_style: true, use_lockfile: true
+          }' > infra/backend.backend.json
+          jq -n --arg repository "$TF_VAR_repository" --arg tag "$IMAGE_TAG" \
+            --argjson manifest "$(cat hosting.json)" \
+            '{ repository: $repository, image_tag: $tag, manifest: $manifest, app_secrets: {}, otel: null }' \
+            > infra/app.auto.tfvars.json
+      - name: Initialize
+        run: tofu -chdir=infra init -input=false -lockfile=readonly -backend-config=backend.backend.json
+      - name: Plan
+        run: tofu -chdir=infra plan -input=false -lock-timeout=15m -parallelism=1 -out=app.tfplan
+      - name: Reject deletions and replacements
+        run: |
+          tofu -chdir=infra show -json app.tfplan | jq -e '
+            all(.resource_changes[]?; .change.actions | index("delete") == null)
+          ' >/dev/null
+      - name: Apply
+        run: tofu -chdir=infra apply -input=false -lock-timeout=15m -parallelism=1 app.tfplan
+      - name: Check public endpoints
+        run: |
+          tofu -chdir=infra output -json services | jq -r 'to_entries[] | select(.value.hostname != null)
+            | "https://\(.value.hostname)\(.value.health_path)"' | while read -r url; do
+            for _ in $(seq 1 30); do
+              if curl -fsS -o /dev/null --max-time 20 "$url"; then echo "OK $url"; continue 2; fi
+              sleep 10
+            done
+            echo "::error::$url did not answer after the deployment."
+            exit 1
+          done
