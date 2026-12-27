@@ -2,171 +2,24 @@ name: Deploy
 on:
   push:
     branches: [main]
+  pull_request: {}
   workflow_dispatch: {}
 permissions:
   contents: read
-defaults:
-  run:
-    shell: bash
-env:
-  CHECK_JSONSCHEMA_VERSION: "0.40.0"
 jobs:
-  manifest:
-    name: Read manifest
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      builds: ${{ steps.read.outputs.builds }}
-      deploy: ${{ steps.read.outputs.deploy }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
-        with:
-          tofu_version: 1.13.0
-          tofu_wrapper: false
-      - name: Verify private service and scoped release roots
-        run: |
-          set -euo pipefail
-          TF_VAR_state_passphrase="$(openssl rand -hex 48)"
-          export TF_VAR_state_passphrase
-          for root in infra infra/modules/railway-internal-service infra/access infra/release infra/release/rollout; do
-            tofu -chdir="$root" fmt -check
-            tofu -chdir="$root" init -backend=false -input=false -lockfile=readonly
-            tofu -chdir="$root" validate
-          done
-          tofu -chdir=infra test
-          tofu -chdir=infra/modules/railway-internal-service test
-          tofu -chdir=infra/release test
-          tofu -chdir=infra/release/rollout test
-          bash infra/release/test.sh
-          bash infra/release/test-dns.sh
-      - name: Verify database ownership without provider credentials
-        run: |
-          set -euo pipefail
-          TF_VAR_database_key="$(openssl rand -hex 48)"
-          export TF_VAR_database_key
-          tofu -chdir=infra/database fmt -check
-          tofu -chdir=infra/database init -backend=false -input=false -lockfile=readonly
-          tofu -chdir=infra/database validate
-          bash infra/database/test.sh
-      - name: Check hosting independence
-        run: bash scripts/check-hosting.sh
-      - name: Verify state recovery and plan checks
-        run: |
-          bash infra/recovery/test-backend.sh
-          bash scripts/test-release.sh
-      - name: Read manifest
-        id: read
-        env:
-          EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          set -euo pipefail
-          pipx run --spec "check-jsonschema==${CHECK_JSONSCHEMA_VERSION}" check-jsonschema \
-            --schemafile hosting.schema.json hosting.json
-          builds="$(jq -c '[.services | to_entries[] | select(.value.build != null)
-            | {name: .key, dockerfile: (.value.build.dockerfile // "./Dockerfile"), context: (.value.build.context // ".")}]' hosting.json)"
-          echo "builds=${builds}" >> "$GITHUB_OUTPUT"
-          deploy=false
-          if [[ "$REF" == "refs/heads/${DEFAULT_BRANCH}" && ( "$EVENT" == push || "$EVENT" == workflow_dispatch ) ]]; then
-            deploy=true
-          fi
-          echo "deploy=${deploy}" >> "$GITHUB_OUTPUT"
-          echo "Manifest is valid. Deploy: ${deploy}."
-  build:
-    name: Build ${{ matrix.service.name }}
-    needs: manifest
-    if: needs.manifest.result == 'success' && needs.manifest.outputs.deploy == 'true' && needs.manifest.outputs.builds != '[]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        service: ${{ fromJSON(needs.manifest.outputs.builds) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: docker.io
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Build and push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: ${{ matrix.service.context }}
-          file: ${{ matrix.service.dockerfile }}
-          platforms: linux/amd64
-          push: true
-          provenance: false
-          pull: true
-          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          cache-from: type=registry,ref=docker.io/${{ secrets.DOCKER_USERNAME }}/${{ github.event.repository.name }}-${{ matrix.service.name }}:buildcache
-          cache-to: type=registry,ref=docker.io/${{ secrets.DOCKER_USERNAME }}/${{ github.event.repository.name }}-${{ matrix.service.name }}:buildcache,mode=max,ignore-error=true
-          tags: |
-            docker.io/${{ secrets.DOCKER_USERNAME }}/${{ github.event.repository.name }}-${{ matrix.service.name }}:latest
-            docker.io/${{ secrets.DOCKER_USERNAME }}/${{ github.event.repository.name }}-${{ matrix.service.name }}:${{ github.sha }}
+  validate:
+    if: github.event_name == 'pull_request'
+    uses: crvouga-organization/personal/.github/workflows/hosting.yml@main
   deploy:
-    name: Deploy
-    needs: [manifest, build]
-    if: >-
-      !cancelled() && needs.manifest.result == 'success' && needs.manifest.outputs.deploy == 'true'
-      && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    uses: crvouga-organization/personal/.github/workflows/hosting.yml@main
+    secrets: inherit
+  smoke:
+    name: Verify readiness and model discovery
+    needs: deploy
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    concurrency:
-      group: deploy-${{ github.repository }}
-      cancel-in-progress: false
-    env:
-      TF_VAR_credential: ${{ secrets.RAILWAY_RELEASE }}
-      TF_VAR_state_passphrase: ${{ secrets.PROJECT_STATE_PASSPHRASE }}
-      TF_VAR_image_tag: ${{ github.sha }}
-      TF_VAR_image_owner: ${{ secrets.DOCKER_USERNAME }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.PROJECT_STATE_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.PROJECT_STATE_SECRET_ACCESS_KEY }}
-      AWS_EC2_METADATA_DISABLED: 'true'
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
-        with:
-          tofu_version: 1.13.0
-          tofu_wrapper: false
-      - name: Configure state and inputs
-        run: |
-          set -euo pipefail
-          umask 077
-          jq -n --arg bucket "${{ secrets.STATE_BUCKET }}" \
-                --arg endpoint "https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com" \
-                --arg key "app.tfstate" '{
-            bucket: $bucket, key: $key, region: "auto", endpoints: { s3: $endpoint },
-            skip_credentials_validation: true, skip_region_validation: true,
-            skip_requesting_account_id: true, skip_metadata_api_check: true,
-            use_path_style: true, use_lockfile: true
-          }' > infra/release/backend.backend.json
-      - name: Initialize
-        run: tofu -chdir=infra/release init -input=false -lockfile=readonly -backend-config=backend.backend.json
-      - name: Plan
-        run: tofu -chdir=infra/release plan -input=false -lock-timeout=15m -parallelism=1 -out=app.tfplan
-      - name: Review the encrypted deployment plan
-        run: |
-          set -euo pipefail
-          tofu -chdir=infra/release show -json app.tfplan |
-            jq -e -f scripts/review-release.jq >/dev/null
-      - name: Verify public DNS against the planned Railway bindings
-        run: |
-          set -euo pipefail
-          tofu -chdir=infra/release show -json app.tfplan | bash scripts/check-dns.sh
-      - name: Apply
-        run: tofu -chdir=infra/release apply -input=false -lock-timeout=15m -parallelism=1 app.tfplan
-      - name: Wait for the exact active Railway image
-        run: python3 scripts/verify-deployment.py
       - name: Check the independently routed proxy
         run: |
           set -euo pipefail
