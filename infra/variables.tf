@@ -1,12 +1,3 @@
-variable "state_passphrase" {
-  type      = string
-  sensitive = true
-  validation {
-    condition     = length(var.state_passphrase) >= 32
-    error_message = "Use at least 32 characters."
-  }
-}
-
 variable "repository" {
   type        = string
   description = "owner/name of this repository."

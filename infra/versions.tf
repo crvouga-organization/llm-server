@@ -11,18 +11,6 @@ terraform {
     planetscale = { source = "planetscale/planetscale", version = "= 1.12.0" }
   }
   backend "s3" {}
-  encryption {
-    key_provider "pbkdf2" "state" { passphrase = var.state_passphrase }
-    method "aes_gcm" "state" { keys = key_provider.pbkdf2.state }
-    state {
-      method   = method.aes_gcm.state
-      enforced = true
-    }
-    plan {
-      method   = method.aes_gcm.state
-      enforced = true
-    }
-  }
 }
 
 provider "railway" { token = var.railway_token }

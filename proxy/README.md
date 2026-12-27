@@ -60,8 +60,8 @@ test key.
 [Deploy](../.github/workflows/deploy.yml) builds the image from
 [`proxy/Dockerfile`](Dockerfile) and runs OpenTofu with a dedicated R2
 state bucket. Repository secrets supply the state credentials
-(`STATE_BUCKET`, `STATE_ACCESS_KEY_ID`, `STATE_SECRET_ACCESS_KEY`,
-`STATE_PASSPHRASE`), provider credentials (`RAILWAY_TOKEN`,
+(`STATE_BUCKET`, `PROJECT_STATE_ACCESS_KEY_ID`, `PROJECT_STATE_SECRET_ACCESS_KEY`,
+`PROJECT_STATE_PASSPHRASE`), provider credentials (`RAILWAY_TOKEN`,
 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `PLANETSCALE_ORGANIZATION`,
 `PLANETSCALE_SERVICE_TOKEN_ID`, `PLANETSCALE_SERVICE_TOKEN`) and Docker Hub
 publisher (`DOCKER_USERNAME`, `DOCKER_PASSWORD`). Set the repository variables
