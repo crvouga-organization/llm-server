@@ -11,12 +11,10 @@ def resources(path, prefix):
         for kind, name in re.findall(r'^resource "(\w+)" "(\w+)"', file.read_text(), re.M):
             yield f"{prefix}{kind}.{name}"
 
-addresses = ["railway_project.this"]
-for name, service in json.loads(pathlib.Path("hosting.json").read_text())["services"].items():
-    public = service.get("hostname")
-    module = "service" if public else "internal_service"
-    folder = "railway-service" if public else "railway-internal-service"
-    addresses.extend(resources("infra/modules/" + folder, f"module.{module}[{json.dumps(name)}]."))
+addresses = []
+for name in json.loads(pathlib.Path("hosting.json").read_text())["services"]:
+    addresses.extend(resources("infra/release/rollout", f"module.internal_service[{json.dumps(name)}]."))
+addresses.sort(key=lambda addr: (not addr.endswith("graphql_mutation.regions"), addr))
 print(json.dumps({"format_version": "1.2", "errored": False, "resource_changes": [
     {"mode": "managed", "address": addr, "change": {"actions": ["update" if addr.endswith("graphql_mutation.image") else "no-op"]}}
     for addr in addresses
@@ -24,7 +22,9 @@ print(json.dumps({"format_version": "1.2", "errored": False, "resource_changes":
 PYTHON
 )
 jq -e -f scripts/review-release.jq <<<"$plan" >/dev/null
-for edit in '.errored=true' 'del(.resource_changes[0])' '.resource_changes += [.resource_changes[0]]' \
+for edit in '.errored=true' '.checks=[{status:"fail"}]' '.resource_changes[0].mode="data"' \
+  '.resource_changes += [{address:"railway_project.this",mode:"managed",change:{actions:["no-op"]}}]' \
+  '.resource_changes[1].change.actions=["create"]' 'del(.resource_changes[0])' '.resource_changes += [.resource_changes[0]]' \
   '.resource_changes[0].change.actions=["update"]' '.resource_changes[0].change.actions=["delete","create"]' \
   '.resource_changes[1].change.importing.id="wrong"' '.resource_changes[1].previous_address="other"' \
   '.resource_changes[1].change.actions=["delete"]' '.resource_changes[1].address="different"'; do

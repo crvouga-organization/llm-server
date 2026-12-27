@@ -3,7 +3,6 @@ mock_provider "railway" {
     defaults = { id = "12345678-1234-4234-8234-123456789014" }
   }
 }
-mock_provider "graphql" {}
 
 variables {
   project_id     = "12345678-1234-4234-8234-123456789012"
@@ -31,17 +30,19 @@ run "private_service" {
     condition     = railway_service.this.source_image == "ghcr.io/example/sidecar:1.2.3" && railway_service.this.volume.mount_path == "/data"
     error_message = "The image and the volume must be owned by OpenTofu."
   }
-  assert {
-    condition     = graphql_mutation.settings.mutation_variables.healthcheckPath == "/keepalive" && graphql_mutation.settings.mutation_variables.healthcheckTimeout == "600" && graphql_mutation.settings.mutation_variables.sleepApplication == "false"
-    error_message = "An internal service keeps its deploy probe, time budget and sleep setting."
-  }
 }
 
-run "same_settings_as_public_services" {
+run "same_variables_as_public_services" {
   command = plan
   assert {
-    condition     = railway_service.this.name == "sidecar" && trimspace(split("output \"id\"", split("# The Railway provider does not expose", file("./main.tf"))[1])[0]) == trimspace(split("resource \"railway_custom_domain\"", split("# The Railway provider does not expose", file("../railway-service/main.tf"))[1])[0])
-    error_message = "Keep the settings and variables identical to modules/railway-service; only the domain and DNS records differ."
+    condition = (
+      railway_service.this.name == "sidecar" &&
+      railway_variable_collection.this.service_id == railway_service.this.id &&
+      railway_variable_collection.this.environment_id == var.environment_id &&
+      regex("(?s)resource \"railway_variable_collection\" .*?\\n\\}", file("./main.tf")) ==
+      regex("(?s)resource \"railway_variable_collection\" .*?\\n\\}", file("../railway-service/main.tf"))
+    )
+    error_message = "The operator must preserve the same variable bindings on both service types."
   }
 }
 

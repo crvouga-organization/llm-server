@@ -5,7 +5,20 @@ if grep -Ei 'PLANETSCALE_(SERVICE_TOKEN|ORGANIZATION)|TF_VAR_database_name' .git
   echo 'Database administration is operator-only.' >&2
   exit 1
 fi
-grep -Fq 'secrets.PROJECT_DATABASE_URL' .github/workflows/deploy.yml
+# Deployment updates only the scoped image and settings. Database and
+# application variables are exclusively managed by the operator.
+if grep -Eiq 'PROJECT_DATABASE_URL|TF_VAR_database_url|TF_VAR_app_secrets|app-secrets.json' .github/workflows/deploy.yml; then
+  echo 'Keep runtime variables in the operator root.' >&2
+  exit 1
+fi
+for key in $(jq -r '.services[].secrets[]?' hosting.json); do
+  if grep -Fiq "secrets.$key" .github/workflows/deploy.yml; then
+    echo 'Runtime secrets must stay out of the deployment workflow.' >&2
+    exit 1
+  fi
+done
+grep -Fq 'DATABASE_URL = local.database_url' infra/main.tf
+grep -Fq 'secrets.RAILWAY_RELEASE' .github/workflows/deploy.yml
 db='{"organization":"org","database":"project","branch_id":"branch","role_id":"role"}'
 url='postgres://app:fixture@db.example.psdb.cloud/db?sslmode=require'
 for phase in release adopt; do
