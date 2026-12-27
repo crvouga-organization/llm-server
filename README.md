@@ -120,11 +120,7 @@ Local development requires [Bun](https://bun.sh) and a development
 `DATABASE_URL`. Run tests with Docker. They create their own PostgreSQL
 container and never use the development or production database.
 
-[`hosting.json`](hosting.json) declares the service. The [deployment
-workflow](.github/workflows/deploy.yml) builds the Docker Hub image, then
-applies the repository's encrypted OpenTofu plan. The service stays at the same address in deployment state throughout the
-transfer. The [operator routing root](infra/routing/README.md) attaches the
-public hostname after data verification and owns its DNS records independently.
+[`hosting.json`](hosting.json) declares the proxy build and readiness path. [Deploy](.github/workflows/deploy.yml) calls the [shared hosting workflow](https://github.com/crvouga-organization/personal/tree/main/packages/infra/tofu/hosting). Its operator manages the database and the existing public route in separate states. The application verifies readiness and model discovery after each release.
 
 ```bash
 make proxy-install
