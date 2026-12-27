@@ -382,6 +382,26 @@ uiRoute.post(BACKEND_CONFIG_PATH, async (c) => {
   }
 });
 
+// Read the current database configuration on every deployment probe. Never
+// expose the backend address, model IDs, request headers or upstream errors.
+uiRoute.get('/ready', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  const unavailable = () => c.json({ ready: false }, 503);
+  if (!c.env?.DATABASE_URL) return unavailable();
+  try {
+    const config = await getBackendConfig(c.env.DATABASE_URL);
+    if (!config.backendUrl) return unavailable();
+    const result = await checkOpenAiBackendHealth(config.backendUrl, {
+      headers: config.backendHeaders,
+      timeoutMs: 5000,
+    });
+    if (!result.ok || result.modelCount === 0) return unavailable();
+    return c.json({ ready: true });
+  } catch {
+    return unavailable();
+  }
+});
+
 uiRoute.post(BACKEND_HEALTH_PATH, async (c) => {
   if (!c.env?.DATABASE_URL) {
     return c.json({ error: 'DATABASE_URL not configured' }, 503);

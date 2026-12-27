@@ -2,6 +2,8 @@
 
 Transparent HTTP proxy that forwards all requests to a configurable backend while logging raw request/response data to PostgreSQL. Runs as a Bun server in Docker at `llm-proxy.chrisvouga.dev`.
 
+Railway probes `GET /ready` before releasing an image. This reads the current PostgreSQL configuration and checks the configured upstream's model list. Only a nonempty, valid list returns HTTP 200. Failures return 503. The response contains only a readiness boolean. The public hostname remains on the original service until the private replacement passes its migration checks.
+
 ## Architecture
 
 ```

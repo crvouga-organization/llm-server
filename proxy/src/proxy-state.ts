@@ -42,7 +42,7 @@ export function parseBackendUrlInput(raw: string): string | null {
     }
     return parsed.origin;
   } catch {
-    console.error(`Invalid proxy backend_url: ${trimmed}`);
+    console.error('Invalid proxy backend_url');
     return null;
   }
 }

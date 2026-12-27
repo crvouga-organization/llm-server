@@ -7,7 +7,7 @@
         "context": "proxy"
       },
       "port": 8080,
-      "health_path": "/ui",
+      "health_path": "/ready",
       "env": {
         "PORT": "8080"
       },

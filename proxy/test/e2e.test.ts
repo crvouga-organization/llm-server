@@ -378,6 +378,39 @@ describe('proxy usage tracking e2e', () => {
     expect(modelRow?.requestCount ?? 0).toBe(1);
   });
 
+  test('readiness requires fresh database settings and a usable model, without disclosing details', async () => {
+    const app = createApp();
+    const probe = () => app.fetch(new Request('http://proxy.test/ready'), { DATABASE_URL: databaseUrl });
+    const live = await probe();
+    expect(live.status).toBe(200);
+    expect(live.headers.get('cache-control')).toBe('no-store');
+    expect(await live.json()).toEqual({ ready: true });
+
+    let reply = Response.json({ data: [] });
+    const backend = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () => reply.clone(),
+    });
+    try {
+      await setBackendUrl(backend.url.origin);
+      for (const body of [
+        Response.json({ data: [] }),
+        Response.json({ data: [{}] }),
+        new Response('private upstream diagnostics', { status: 502 }),
+      ]) {
+        reply = body;
+        const response = await probe();
+        expect(response.status).toBe(503);
+        expect(await response.json()).toEqual({ ready: false });
+      }
+    } finally {
+      backend.stop(true);
+      await restoreBackendUrl(mock.url);
+    }
+    expect((await probe()).status).toBe(200);
+  });
+
   test('POST /api/backend-health reports healthy mock backend', async () => {
     const app = createApp();
     const response = await app.fetch(
