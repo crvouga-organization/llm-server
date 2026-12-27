@@ -22,6 +22,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Verify state recovery and plan checks
+        run: |
+          bash infra/recovery/test-backend.sh
+          bash scripts/test-release.sh
       - name: Read manifest
         id: read
         env:
@@ -94,7 +98,8 @@ jobs:
       TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       TF_VAR_planetscale_service_token_id: ${{ secrets.PLANETSCALE_SERVICE_TOKEN_ID }}
       TF_VAR_planetscale_service_token: ${{ secrets.PLANETSCALE_SERVICE_TOKEN }}
-      TF_VAR_state_passphrase: ${{ secrets.STATE_PASSPHRASE }}
+      TF_VAR_previous_state_passphrase: ${{ secrets.STATE_PASSPHRASE }}
+      TF_VAR_state_passphrase: ${{ secrets.PROJECT_STATE_PASSPHRASE }}
       TF_VAR_repository: ${{ github.repository }}
       TF_VAR_project_name: ${{ github.event.repository.name }}
       TF_VAR_image_owner: ${{ secrets.DOCKER_USERNAME }}
@@ -103,8 +108,8 @@ jobs:
       TF_VAR_primary_zone: ${{ vars.PRIMARY_ZONE }}
       TF_VAR_database_name: ${{ vars.DATABASE_NAME }}
       TF_VAR_zones: ${{ vars.ZONE_IDS }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.STATE_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.STATE_SECRET_ACCESS_KEY }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.PROJECT_STATE_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.PROJECT_STATE_SECRET_ACCESS_KEY }}
       AWS_EC2_METADATA_DISABLED: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -137,11 +142,11 @@ jobs:
         run: tofu -chdir=infra init -input=false -lockfile=readonly -backend-config=backend.backend.json
       - name: Plan
         run: tofu -chdir=infra plan -input=false -lock-timeout=15m -parallelism=1 -out=app.tfplan
-      - name: Reject deletions and replacements
+      - name: Review the saved deployment plan
         run: |
-          tofu -chdir=infra show -json app.tfplan | jq -e '
-            all(.resource_changes[]?; .change.actions | index("delete") == null)
-          ' >/dev/null
+          set -euo pipefail
+          tofu -chdir=infra show -json app.tfplan |
+            jq -e -f scripts/review-release.jq >/dev/null
       - name: Apply
         run: tofu -chdir=infra apply -input=false -lock-timeout=15m -parallelism=1 app.tfplan
       - name: Check public endpoints
