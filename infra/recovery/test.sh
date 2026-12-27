@@ -32,7 +32,29 @@ tofu -chdir="$tmp" show -json initial.tfplan |
 tofu -chdir="$tmp" apply -input=false initial.tfplan >/dev/null
 jq -e '(.meta | keys) == ["key_provider.pbkdf2.state"]' "$tmp/terraform.tfstate" >/dev/null
 
-cp infra/encryption.tf "$tmp/"
+# Rehearse the old-to-new transition only with disposable data. No fallback
+# or previous key belongs in a normal release.
+cat > "$tmp/encryption.tf" <<'TF'
+variable "previous_state_passphrase" { sensitive = true }
+variable "state_passphrase" { sensitive = true }
+terraform {
+  encryption {
+    key_provider "pbkdf2" "state" { passphrase = var.previous_state_passphrase }
+    method "aes_gcm" "state" { keys = key_provider.pbkdf2.state }
+    key_provider "pbkdf2" "project" { passphrase = var.state_passphrase }
+    method "aes_gcm" "project" { keys = key_provider.pbkdf2.project }
+    state {
+      method   = method.aes_gcm.project
+      enforced = true
+      fallback { method = method.aes_gcm.state }
+    }
+    plan {
+      method   = method.aes_gcm.project
+      enforced = true
+    }
+  }
+}
+TF
 echo 'resource "terraform_data" "sample" { input = "new" }' > "$tmp/main.tf"
 tofu -chdir="$tmp" plan -input=false -out=next.tfplan >/dev/null
 tofu -chdir="$tmp" show -json next.tfplan |
@@ -43,7 +65,13 @@ for artifact in terraform.tfstate next.tfplan; do
   jq -e '.encrypted_data and (.meta | keys) == ["key_provider.pbkdf2.project"]' "$tmp/$artifact" >/dev/null
 done
 # Verify that recovery reads the migrated state without the previous key.
-TF_VAR_previous_state_passphrase=$(openssl rand -hex 48)
+unset TF_VAR_previous_state_passphrase
+cp infra/encryption.tf "$tmp/"
+if grep -Eq 'fallback|previous_state_passphrase' infra/encryption.tf ||
+  grep -Eq 'secrets[.]STATE_(PASSPHRASE|ACCESS_KEY_ID|SECRET_ACCESS_KEY)' .github/workflows/deploy.yml; then
+  echo "The release must use only the scoped project backend." >&2
+  exit 1
+fi
 tofu -chdir="$tmp" show -json terraform.tfstate |
   jq -e '.values.root_module.resources[0].values.input == "new"' >/dev/null
 tofu -chdir="$tmp" plan -input=false -detailed-exitcode >/dev/null

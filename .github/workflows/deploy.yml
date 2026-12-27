@@ -98,7 +98,6 @@ jobs:
       TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       TF_VAR_planetscale_service_token_id: ${{ secrets.PLANETSCALE_SERVICE_TOKEN_ID }}
       TF_VAR_planetscale_service_token: ${{ secrets.PLANETSCALE_SERVICE_TOKEN }}
-      TF_VAR_previous_state_passphrase: ${{ secrets.STATE_PASSPHRASE }}
       TF_VAR_state_passphrase: ${{ secrets.PROJECT_STATE_PASSPHRASE }}
       TF_VAR_repository: ${{ github.repository }}
       TF_VAR_project_name: ${{ github.event.repository.name }}

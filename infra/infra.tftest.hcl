@@ -37,7 +37,6 @@ mock_provider "planetscale" {
 }
 
 variables {
-  previous_state_passphrase    = "different-previous-key-for-local-tests-only"
   state_passphrase             = "test-only-passphrase-of-at-least-32-characters"
   repository                   = "owner/app"
   image_tag                    = "revision"
