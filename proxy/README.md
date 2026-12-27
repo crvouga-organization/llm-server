@@ -62,10 +62,12 @@ test key.
 state bucket. Repository secrets supply the state credentials
 (`STATE_BUCKET`, `PROJECT_STATE_ACCESS_KEY_ID`, `PROJECT_STATE_SECRET_ACCESS_KEY`,
 `PROJECT_STATE_PASSPHRASE`), provider credentials (`RAILWAY_TOKEN`,
-`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `PLANETSCALE_ORGANIZATION`,
+`CLOUDFLARE_ACCOUNT_ID`, `PLANETSCALE_ORGANIZATION`,
 `PLANETSCALE_SERVICE_TOKEN_ID`, `PLANETSCALE_SERVICE_TOKEN`) and Docker Hub
-publisher (`DOCKER_USERNAME`, `DOCKER_PASSWORD`). Set the repository variables
-`DATABASE_NAME`, `PRIMARY_ZONE` and `ZONE_IDS` before deploying.
+publisher (`DOCKER_USERNAME`, `DOCKER_PASSWORD`). Set the repository variable
+`DATABASE_NAME` before deploying. The account ID identifies the state endpoint.
+Only the routing and recovery operators need Cloudflare API credentials.
+The release checks public readiness and model discovery through the existing route.
 
 The manifest omits the hostname permanently. The [routing root](../infra/routing/README.md)
 owns the public binding and DNS. Verify all three tables and the singleton backend row before attaching it.

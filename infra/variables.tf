@@ -54,6 +54,14 @@ variable "railway_token" {
 variable "cloudflare_api_token" {
   type      = string
   sensitive = true
+  default   = null
+  validation {
+    condition = var.cloudflare_api_token != null ? length(trimspace(var.cloudflare_api_token)) > 0 : (
+      var.bucket_name == "" &&
+      alltrue([for s in try(var.manifest.services, {}) : try(s.hostname, null) == null && length(try(s.aliases, [])) == 0])
+    )
+    error_message = "Tokenless releases must leave DNS and storage administration to the operator."
+  }
 }
 variable "cloudflare_account_id" {
   type        = string

@@ -9,3 +9,11 @@ if git grep -IlEi "$pattern" -- .; then
 else
   test "$?" -eq 1
 fi
+
+# The release backend uses its single-bucket pair. Routing is operator-only.
+if git grep -IlEi 'cloudflare_api_(token|key)|CF_API_(TOKEN|KEY)|PRIMARY_ZONE|ZONE_IDS' -- .github/workflows; then
+  echo 'Release workflows must not request Cloudflare administration credentials or zone configuration' >&2
+  exit 1
+else
+  test "$?" -eq 1
+fi
