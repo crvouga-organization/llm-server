@@ -67,8 +67,8 @@ state bucket. Repository secrets supply the state credentials
 publisher (`DOCKER_USERNAME`, `DOCKER_PASSWORD`). Set the repository variables
 `DATABASE_NAME`, `PRIMARY_ZONE` and `ZONE_IDS` before deploying.
 
-The initial manifest omits the hostname pending database transfer. Verify
-all three tables and the singleton backend row before publishing a hostname.
+The manifest omits the hostname permanently. The [routing root](../infra/routing/README.md)
+owns the public binding and DNS. Verify all three tables and the singleton backend row before attaching it.
 Run `make proxy-db` from the repository root with an explicit target URL for
 subsequent schema updates. Redeploy via the Deploy workflow on main.
 

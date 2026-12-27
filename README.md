@@ -122,9 +122,9 @@ container and never use the development or production database.
 
 [`hosting.json`](hosting.json) declares the service. The [deployment
 workflow](.github/workflows/deploy.yml) builds the Docker Hub image, then
-applies the repository's encrypted OpenTofu plan. The new Railway project
-is private during database transfer. Public traffic continues to reach the
-existing deployment until the data and backend configuration have been verified.
+applies the repository's encrypted OpenTofu plan. The service stays at the same address in deployment state throughout the
+transfer. The [operator routing root](infra/routing/README.md) attaches the
+public hostname after data verification and owns its DNS records independently.
 
 ```bash
 make proxy-install
