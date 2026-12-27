@@ -3,11 +3,9 @@ import { resetBackendUrlCache } from '../../src/proxy-state';
 import type { DailyUsageRow, RawModelUsageRow } from '../../src/dashboard/types';
 
 export function requireDatabaseUrl(): string {
-  const url = process.env.DATABASE_URL;
-  if (!url) {
-    throw new Error(
-      'DATABASE_URL is not set. Run tests with: vault run --config dev -- bun test',
-    );
+  const url = process.env.TEST_DATABASE_URL;
+  if (!url || new URL(url).hostname !== '127.0.0.1' || new URL(url).pathname !== '/proxy_test') {
+    throw new Error('Use bun run test to start a disposable PostgreSQL database');
   }
   return url;
 }

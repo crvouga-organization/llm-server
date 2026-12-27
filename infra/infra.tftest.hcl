@@ -121,3 +121,19 @@ run "rejects_unknown_fields" {
   }
   expect_failures = [var.manifest]
 }
+
+run "stage_proxy_without_public_dns" {
+  command = plan
+  variables {
+    manifest    = jsondecode(file("../hosting.json"))
+    bucket_name = ""
+  }
+  assert {
+    condition     = length(module.service) == 0 && length(module.internal_service) == 1 && length(local.aliases) == 0
+    error_message = "The database transfer must finish before attaching public DNS."
+  }
+  assert {
+    condition     = nonsensitive(local.variables["llm-proxy"]).DATABASE_URL == "postgres://app.abc:pw@host.example.com/appdb?sslmode=require"
+    error_message = "The proxy must receive the dedicated database role."
+  }
+}

@@ -17,11 +17,13 @@ jobs:
     name: Check
     runs-on: ubuntu-latest
     permissions:
-      id-token: write
       contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Check hosting independence
+        run: bash scripts/check-hosting.sh
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -30,28 +32,15 @@ jobs:
 
       - name: Install proxy dependencies
         working-directory: proxy
-        run: bun install
+        run: bun install --frozen-lockfile
 
       - name: Type-check proxy code
         working-directory: proxy
         run: bun run check
 
-      - name: Import secrets from Vault
-        uses: hashicorp/vault-action@v3
-        with:
-          url: https://vault.chrisvouga.dev
-          method: jwt
-          path: jwt
-          role: app-ci
-          jwtGithubAudience: https://vault.chrisvouga.dev
-          secrets: |
-            secret/data/platform/dev DATABASE_URL | DATABASE_URL
-
       - name: Run proxy usage tracking tests
         working-directory: proxy
-        env:
-          DATABASE_URL: ${{ env.DATABASE_URL }}
-        run: bun test
+        run: bash scripts/test.sh
 
   api-smoke-tests:
     timeout-minutes: 30
@@ -60,22 +49,10 @@ jobs:
     needs: check
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
-      id-token: write
       contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Import secrets from Vault
-        uses: hashicorp/vault-action@v3
-        with:
-          url: https://vault.chrisvouga.dev
-          method: jwt
-          path: jwt
-          role: app-ci
-          jwtGithubAudience: https://vault.chrisvouga.dev
-          secrets: |
-            secret/data/apps/crvouga-organization/llm-server/dev OPENAI_API_KEY | OPENAI_API_KEY
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -105,7 +82,7 @@ jobs:
       - name: Run API smoke tests
         env:
           LLM_BASE_URL: https://llm-proxy.chrisvouga.dev/v1
-          OPENAI_API_KEY: ${{ env.OPENAI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
           python3 server_test/check_api.py --json-out report.json --markdown-out report.md --smoke-only || true
 

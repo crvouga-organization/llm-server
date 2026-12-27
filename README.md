@@ -26,7 +26,12 @@ Inference runs on an **ASUS Ascent GX10 AI Supercomputer** (NVIDIA DGX Spark cla
 | **Network** | Wi-Fi 7, Bluetooth 5.4 |
 | **Agentic AI** | Agentic AI ready; supports OpenClaw, NemoClaw |
 
-Requires Docker, NVIDIA container toolkit, and the secret store (`vault login` + `vault setup --project personal --config dev`).
+Install Docker and the NVIDIA container toolkit. Supply `CLOUDFLARE_ACCOUNT_ID` and
+`CLOUDFLARE_API_TOKEN` in the process environment. For private models also set
+`HF_TOKEN`. Both launchers can instead read a project OpenBao server. Set
+`VAULT_ADDR`, authenticate with the Vault CLI or `VAULT_TOKEN`, and populate
+`secret/llm-server/dev`. Override the mount, project and environment with
+`VAULT_MOUNT`, `VAULT_PROJECT` and `VAULT_CONFIG`. There is no default server.
 
 The launcher serves an OpenAI-compatible API over the Cloudflare tunnel using **vLLM**
 (`nvcr.io/nvidia/vllm`, NVIDIA's DGX Spark stack) running
@@ -111,17 +116,22 @@ Transparent forwarder to the LLM server with request logging. For `/v1/chat/comp
 `/v1/messages`, the proxy injects `enable_thinking: false` unless the client opts into
 reasoning (see **Thinking mode** above).
 
-Requires [Bun](https://bun.sh) for local dev. The repository hosts the proxy itself:
-[`hosting.json`](hosting.json) declares the `llm-proxy` service and **Deploy**
-([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)) deploys it on push to `main`
-(platform secret: `DATABASE_URL`). Redeploy with `gh workflow run deploy.yml`. The proxy's
-Vault documents are `secret/apps/crvouga-organization/llm-server/{dev,prd}` (see `.vault.yaml`).
+Local development requires [Bun](https://bun.sh) and a development
+`DATABASE_URL`. Run tests with Docker. They create their own PostgreSQL
+container and never use the development or production database.
+
+[`hosting.json`](hosting.json) declares the service. The [deployment
+workflow](.github/workflows/deploy.yml) builds the Docker Hub image, then
+applies the repository's encrypted OpenTofu plan. The new Railway project
+is private during database transfer. Public traffic continues to reach the
+existing deployment until the data and backend configuration have been verified.
 
 ```bash
 make proxy-install
-make proxy-dev     # local Bun server (vault dev)
+make proxy-dev     # local Bun server
 make proxy-check   # type-check
-make proxy-db      # run database migrations
+make proxy-db      # initialize the database selected by DATABASE_URL
+make proxy-test    # disposable PostgreSQL integration tests
 ```
 
 See [`proxy/README.md`](proxy/README.md) for architecture and SQL examples.

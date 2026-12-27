@@ -30,23 +30,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.run_benchmark && 25 || 15 }}
     permissions:
-      id-token: write
       contents: read
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Import secrets from Vault
-        uses: hashicorp/vault-action@v3
-        with:
-          url: https://vault.chrisvouga.dev
-          method: jwt
-          path: jwt
-          role: app-ci
-          jwtGithubAudience: https://vault.chrisvouga.dev
-          secrets: |
-            secret/data/apps/crvouga-organization/llm-server/dev OPENAI_API_KEY | OPENAI_API_KEY
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -61,6 +49,7 @@ jobs:
       - name: Run API check
         id: run
         env:
+          OPENAI_API_KEY: ${{ inputs.base_url == 'https://llm-proxy.chrisvouga.dev/v1' && github.ref == 'refs/heads/main' && secrets.OPENAI_API_KEY || '' }}
           LLM_BASE_URL: ${{ inputs.base_url }}
           LLM_MODEL: ${{ inputs.model }}
           LLM_TIMEOUT: ${{ inputs.timeout }}

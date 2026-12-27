@@ -117,7 +117,7 @@ variable "postgres_region" {
 variable "postgres_cluster_size" {
   type        = string
   default     = "PS_5_AWS_ARM"
-  description = "PlanetScale Postgres branch cluster size (single-node, no replicas)."
+  description = "PlanetScale Postgres branch cluster size."
 }
 variable "database_name" {
   type        = string

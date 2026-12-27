@@ -5,7 +5,7 @@ Transparent HTTP proxy that forwards all requests to a configurable backend whil
 ## Architecture
 
 ```
-Client → llm-proxy.chrisvouga.dev → Docker/Bun on infra origin → backend (from config table)
+Client → llm-proxy.chrisvouga.dev → Docker/Bun on Railway → backend (from config table)
                                               ↓
                                          PostgreSQL (config + raw JSONB logs)
 ```
@@ -14,18 +14,13 @@ The upstream backend URL and optional auth headers are stored in `llm_proxy.conf
 
 ## Prerequisites
 
-This repository owns its Vault documents `secret/apps/crvouga-organization/llm-server/{dev,prd}`;
-shared values come from the platform's `secret/platform/{dev,prd}`:
-
-| Secret | Source | Purpose |
-|--------|--------|---------|
-| `DATABASE_URL` | `secret/platform/{dev,prd}` | Shared PostgreSQL connection string (the proxy keeps to the `llm_proxy` schema) |
-| `OPENAI_API_KEY` | `secret/apps/crvouga-organization/llm-server/{dev,prd}` | API key the CI smoke tests send to the public API |
-
-CI reads the `dev` documents with the Vault JWT role `app-ci`. Production runtime env is
-declared in [`hosting.json`](../hosting.json) and injected by the platform on deploy.
-Write this repository's own values with an operator login, e.g.
-`vault kv patch -mount=secret apps/crvouga-organization/llm-server/prd NAME=-`.
+Install Bun, Docker and the PostgreSQL client. Export `DATABASE_URL` for
+your own development database. Production uses the role created by the
+[OpenTofu root](../infra/) in a dedicated PlanetScale database.
+The automated tests run against a disposable local database. The smoke
+tests use the repository's optional `OPENAI_API_KEY` secret only for the
+default proxy URL on the default branch. Other endpoints use the local
+test key.
 
 ## Setup
 
@@ -53,7 +48,6 @@ Write this repository's own values with an operator login, e.g.
 
 4. **Run locally**:
    ```bash
-   vault login
    bun run dev
    ```
 
@@ -61,17 +55,20 @@ Write this repository's own values with an operator login, e.g.
 
 ## Deployment
 
-This repository hosts itself on the personal platform. [`hosting.json`](../hosting.json)
-declares the `llm-proxy` Railway service (built from `proxy/Dockerfile`, served at
-`llm-proxy.chrisvouga.dev`), and push to `main` runs **Deploy**
-([`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml)), which builds
-`ghcr.io/crvouga/chrisvouga-llm-proxy` and applies this repository's own OpenTofu state.
-Redeploy with `gh workflow run deploy.yml`. Database migrations are not part of a deploy;
-run `make proxy-db` (Vault `prd`) when the schema changes.
+[Deploy](../.github/workflows/deploy.yml) builds the image from
+[`proxy/Dockerfile`](Dockerfile) and runs OpenTofu with a dedicated R2
+state bucket. Repository secrets supply the state credentials
+(`STATE_BUCKET`, `STATE_ACCESS_KEY_ID`, `STATE_SECRET_ACCESS_KEY`,
+`STATE_PASSPHRASE`), provider credentials (`RAILWAY_TOKEN`,
+`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `PLANETSCALE_ORGANIZATION`,
+`PLANETSCALE_SERVICE_TOKEN_ID`, `PLANETSCALE_SERVICE_TOKEN`) and Docker Hub
+publisher (`DOCKER_USERNAME`, `DOCKER_PASSWORD`). Set the repository variables
+`DATABASE_NAME`, `PRIMARY_ZONE` and `ZONE_IDS` before deploying.
 
-```bash
-docker run -e DATABASE_URL='...' -p 8080:8080 ghcr.io/crvouga/chrisvouga-llm-proxy:latest
-```
+The initial manifest omits the hostname pending database transfer. Verify
+all three tables and the singleton backend row before publishing a hostname.
+Run `make proxy-db` from the repository root with an explicit target URL for
+subsequent schema updates. Redeploy via the Deploy workflow on main.
 
 ## Proxy config
 
@@ -85,7 +82,6 @@ docker run -e DATABASE_URL='...' -p 8080:8080 ghcr.io/crvouga/chrisvouga-llm-pro
 ## Development
 
 ```bash
-vault login
 bun run dev
 bun run check
 ```
@@ -102,7 +98,7 @@ docker run -e DATABASE_URL='...' -p 8080:8080 llm-proxy
 ```bash
 make proxy-test
 # Or from proxy/
-bun run test:vault
+bun run test
 ```
 
 ## Dashboard

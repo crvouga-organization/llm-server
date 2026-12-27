@@ -1,8 +1,3 @@
-# Self-contained deploy for this repository. It builds the repository's
-# images and plans/applies this repository's own OpenTofu root (infra/)
-# from this repository's own state bucket. It checks out nothing else:
-# no shared workflow, schema, or Vault. All credentials are this
-# repository's own GitHub secrets, set once by the operator (see README).
 name: Deploy
 on:
   push:
@@ -10,30 +5,14 @@ on:
   workflow_dispatch: {}
 permissions:
   contents: read
-  packages: write
 defaults:
   run:
     shell: bash
 env:
   CHECK_JSONSCHEMA_VERSION: "0.40.0"
 jobs:
-  guard:
-    name: Guard
-    # The template itself has no hosting.json; projects that adopt it do.
-    runs-on: ubuntu-latest
-    outputs:
-      has_manifest: ${{ steps.check.outputs.has_manifest }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: check
-        run: |
-          if [[ -f hosting.json ]]; then echo "has_manifest=true" >> "$GITHUB_OUTPUT"; else echo "has_manifest=false" >> "$GITHUB_OUTPUT"; fi
   manifest:
     name: Read manifest
-    needs: guard
-    if: needs.guard.outputs.has_manifest == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -51,6 +30,7 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
+          bash scripts/check-hosting.sh
           pipx run --spec "check-jsonschema==${CHECK_JSONSCHEMA_VERSION}" check-jsonschema \
             --schemafile hosting.schema.json hosting.json
           builds="$(jq -c '[.services | to_entries[] | select(.value.build != null)
@@ -139,6 +119,7 @@ jobs:
           IMAGE_TAG: ${{ github.sha }}
         run: |
           set -euo pipefail
+          : "${TF_VAR_database_name:?Set DATABASE_NAME before deploying the proxy}"
           umask 077
           jq -n --arg bucket "${{ secrets.STATE_BUCKET }}" \
                 --arg endpoint "https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com" \
@@ -156,6 +137,11 @@ jobs:
         run: tofu -chdir=infra init -input=false -lockfile=readonly -backend-config=backend.backend.json
       - name: Plan
         run: tofu -chdir=infra plan -input=false -lock-timeout=15m -parallelism=1 -out=app.tfplan
+      - name: Reject deletions and replacements
+        run: |
+          tofu -chdir=infra show -json app.tfplan | jq -e '
+            all(.resource_changes[]?; .change.actions | index("delete") == null)
+          ' >/dev/null
       - name: Apply
         run: tofu -chdir=infra apply -input=false -lock-timeout=15m -parallelism=1 app.tfplan
       - name: Check public endpoints
