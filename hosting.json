@@ -1,5 +1,5 @@
 {
-  "$schema": "https://raw.githubusercontent.com/crvouga-organization/personal/main/packages/infra/app/hosting.schema.json",
+  "$schema": "https://raw.githubusercontent.com/crvouga-organization/app-starter/main/hosting.schema.json",
   "services": {
     "llm-proxy": {
       "build": {
@@ -11,10 +11,7 @@
       "health_path": "/ui",
       "env": {
         "PORT": "8080"
-      },
-      "platform": [
-        "DATABASE_URL"
-      ]
+      }
     }
   }
 }
