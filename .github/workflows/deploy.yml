@@ -94,7 +94,6 @@ jobs:
       cancel-in-progress: false
     env:
       TF_VAR_railway_token: ${{ secrets.RAILWAY_TOKEN }}
-      TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       TF_VAR_planetscale_service_token_id: ${{ secrets.PLANETSCALE_SERVICE_TOKEN_ID }}
       TF_VAR_planetscale_service_token: ${{ secrets.PLANETSCALE_SERVICE_TOKEN }}
@@ -104,9 +103,7 @@ jobs:
       TF_VAR_image_owner: ${{ secrets.DOCKER_USERNAME }}
       TF_VAR_image_prefix: ${{ github.event.repository.name }}
       TF_VAR_postgres_organization: ${{ secrets.PLANETSCALE_ORGANIZATION }}
-      TF_VAR_primary_zone: ${{ vars.PRIMARY_ZONE }}
       TF_VAR_database_name: ${{ vars.DATABASE_NAME }}
-      TF_VAR_zones: ${{ vars.ZONE_IDS }}
       AWS_ACCESS_KEY_ID: ${{ secrets.PROJECT_STATE_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.PROJECT_STATE_SECRET_ACCESS_KEY }}
       AWS_EC2_METADATA_DISABLED: "true"
@@ -148,14 +145,17 @@ jobs:
             jq -e -f scripts/review-release.jq >/dev/null
       - name: Apply
         run: tofu -chdir=infra apply -input=false -lock-timeout=15m -parallelism=1 app.tfplan
-      - name: Check public endpoints
+      - name: Check the independently routed proxy
         run: |
-          tofu -chdir=infra output -json services | jq -r 'to_entries[] | select(.value.hostname != null)
-            | "https://\(.value.hostname)\(.value.health_path)"' | while read -r url; do
-            for _ in $(seq 1 30); do
-              if curl -fsS -o /dev/null --max-time 20 "$url"; then echo "OK $url"; continue 2; fi
-              sleep 10
-            done
-            echo "::error::$url did not answer after the deployment."
-            exit 1
+          set -euo pipefail
+          for _ in {1..30}; do
+            if curl -fsS --max-time 20 https://llm-proxy.chrisvouga.dev/ready |
+                 jq -e '.ready == true' >/dev/null &&
+               curl -fsS --max-time 20 https://llm-proxy.chrisvouga.dev/api/models |
+                 jq -e '.data | type == "array" and length > 0' >/dev/null; then
+              exit 0
+            fi
+            sleep 10
           done
+          echo "::error::Proxy readiness or model discovery failed."
+          exit 1

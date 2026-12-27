@@ -122,15 +122,18 @@ run "rejects_unknown_fields" {
   expect_failures = [var.manifest]
 }
 
-run "stage_proxy_without_public_dns" {
+run "release_proxy_without_dns_credentials" {
   command = plan
   variables {
-    manifest    = jsondecode(file("../hosting.json"))
-    bucket_name = ""
+    cloudflare_api_token = null
+    primary_zone         = ""
+    zones                = {}
+    manifest             = jsondecode(file("../hosting.json"))
+    bucket_name          = ""
   }
   assert {
     condition     = length(module.service) == 0 && length(module.internal_service) == 1 && length(local.aliases) == 0
-    error_message = "The database transfer must finish before attaching public DNS."
+    error_message = "Proxy releases must leave public routing with its operator root."
   }
   assert {
     condition     = local.module_services["llm-proxy"].health_path == "/ready" && local.module_services["llm-proxy"].railway.health_check
@@ -140,4 +143,31 @@ run "stage_proxy_without_public_dns" {
     condition     = nonsensitive(local.variables["llm-proxy"]).DATABASE_URL == "postgres://app.abc:pw@host.example.com/appdb?sslmode=require"
     error_message = "The proxy must receive the dedicated database role."
   }
+}
+
+
+run "rejects_dns_in_tokenless_release" {
+  command = plan
+  variables {
+    cloudflare_api_token = null
+    bucket_name          = ""
+  }
+  expect_failures = [var.cloudflare_api_token]
+}
+
+run "rejects_storage_in_tokenless_release" {
+  command = plan
+  variables {
+    cloudflare_api_token = null
+    manifest             = jsondecode(file("../hosting.json"))
+  }
+  expect_failures = [var.cloudflare_api_token]
+}
+
+run "rejects_blank_api_token" {
+  command = plan
+  variables {
+    cloudflare_api_token = " "
+  }
+  expect_failures = [var.cloudflare_api_token]
 }
