@@ -22,6 +22,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.0
+          tofu_wrapper: false
+      - name: Verify database ownership without provider credentials
+        run: |
+          set -euo pipefail
+          TF_VAR_database_key="$(openssl rand -hex 48)"
+          export TF_VAR_database_key
+          tofu -chdir=infra/database fmt -check
+          tofu -chdir=infra/database init -backend=false -input=false -lockfile=readonly
+          tofu -chdir=infra/database validate
+          bash infra/database/test.sh
+      - name: Check hosting independence
+        run: bash scripts/check-hosting.sh
       - name: Verify state recovery and plan checks
         run: |
           bash infra/recovery/test-backend.sh
@@ -34,7 +49,6 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
-          bash scripts/check-hosting.sh
           pipx run --spec "check-jsonschema==${CHECK_JSONSCHEMA_VERSION}" check-jsonschema \
             --schemafile hosting.schema.json hosting.json
           builds="$(jq -c '[.services | to_entries[] | select(.value.build != null)
@@ -95,15 +109,12 @@ jobs:
     env:
       TF_VAR_railway_token: ${{ secrets.RAILWAY_TOKEN }}
       TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      TF_VAR_planetscale_service_token_id: ${{ secrets.PLANETSCALE_SERVICE_TOKEN_ID }}
-      TF_VAR_planetscale_service_token: ${{ secrets.PLANETSCALE_SERVICE_TOKEN }}
       TF_VAR_state_passphrase: ${{ secrets.PROJECT_STATE_PASSPHRASE }}
       TF_VAR_repository: ${{ github.repository }}
       TF_VAR_project_name: ${{ github.event.repository.name }}
       TF_VAR_image_owner: ${{ secrets.DOCKER_USERNAME }}
       TF_VAR_image_prefix: ${{ github.event.repository.name }}
-      TF_VAR_postgres_organization: ${{ secrets.PLANETSCALE_ORGANIZATION }}
-      TF_VAR_database_name: ${{ vars.DATABASE_NAME }}
+      TF_VAR_database_url: ${{ secrets.PROJECT_DATABASE_URL }}
       AWS_ACCESS_KEY_ID: ${{ secrets.PROJECT_STATE_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.PROJECT_STATE_SECRET_ACCESS_KEY }}
       AWS_EC2_METADATA_DISABLED: "true"
@@ -120,7 +131,7 @@ jobs:
           IMAGE_TAG: ${{ github.sha }}
         run: |
           set -euo pipefail
-          : "${TF_VAR_database_name:?Set DATABASE_NAME before deploying the proxy}"
+          : "${TF_VAR_database_url:?Set PROJECT_DATABASE_URL before deploying}"
           umask 077
           jq -n --arg bucket "${{ secrets.STATE_BUCKET }}" \
                 --arg endpoint "https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com" \

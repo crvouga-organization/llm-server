@@ -12,8 +12,6 @@ def resources(path, prefix):
             yield f"{prefix}{kind}.{name}"
 
 addresses = ["railway_project.this"]
-if "planetscale_postgres_branch" in pathlib.Path("infra/main.tf").read_text():
-    addresses.extend(["planetscale_postgres_branch.this[0]", "planetscale_postgres_branch_role.app[0]"])
 for name, service in json.loads(pathlib.Path("hosting.json").read_text())["services"].items():
     public = service.get("hostname")
     module = "service" if public else "internal_service"
