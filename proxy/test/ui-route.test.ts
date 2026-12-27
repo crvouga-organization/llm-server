@@ -115,6 +115,13 @@ describe('ui route', () => {
     expect(json.error).toContain('DATABASE_URL');
   });
 
+  test('readiness fails closed without database configuration', async () => {
+    const response = await createApp().fetch(new Request('http://proxy.test/ready'));
+    expect(response.status).toBe(503);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({ ready: false });
+  });
+
   test('POST /api/backend-health requires database', async () => {
     const app = createApp();
     const response = await app.fetch(

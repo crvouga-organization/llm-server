@@ -133,6 +133,10 @@ run "stage_proxy_without_public_dns" {
     error_message = "The database transfer must finish before attaching public DNS."
   }
   assert {
+    condition     = local.module_services["llm-proxy"].health_path == "/ready" && local.module_services["llm-proxy"].railway.health_check
+    error_message = "The staged proxy must reach the restored configuration and upstream models before deployment succeeds."
+  }
+  assert {
     condition     = nonsensitive(local.variables["llm-proxy"]).DATABASE_URL == "postgres://app.abc:pw@host.example.com/appdb?sslmode=require"
     error_message = "The proxy must receive the dedicated database role."
   }
