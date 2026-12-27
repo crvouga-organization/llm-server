@@ -67,13 +67,15 @@ variable "cloudflare_account_id" {
   type        = string
   description = "Cloudflare account id owning the DNS zones in var.zones."
 }
-variable "planetscale_service_token_id" {
+
+variable "database_url" {
   type      = string
+  nullable  = false
   sensitive = true
-}
-variable "planetscale_service_token" {
-  type      = string
-  sensitive = true
+  validation {
+    condition     = can(regex("^postgres://[^:/@ ]+:[^/@ ]+@[a-z0-9.-]+[.]psdb[.]cloud/[a-zA-Z0-9_-]+[?]sslmode=require$", var.database_url))
+    error_message = "Supply the existing TLS application connection from the database operator."
+  }
 }
 
 variable "project_name" {
@@ -103,25 +105,6 @@ variable "primary_zone" {
   type        = string
   default     = ""
   description = "Zone (key of var.zones) for services' hostnames. Empty: no public hostnames."
-}
-
-variable "postgres_organization" {
-  type        = string
-  description = "PlanetScale organization for this repository's database."
-}
-variable "postgres_region" {
-  type    = string
-  default = "us-east"
-}
-variable "postgres_cluster_size" {
-  type        = string
-  default     = "PS_5_AWS_ARM"
-  description = "PlanetScale Postgres branch cluster size."
-}
-variable "database_name" {
-  type        = string
-  default     = ""
-  description = "PlanetScale database name. Empty: this repository uses no database."
 }
 
 variable "bucket_name" {

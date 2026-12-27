@@ -22,8 +22,6 @@ all(.checks[]?; .status == "pass" or .status == "unknown") and
   "module.internal_service[\"llm-proxy\"].graphql_mutation.settings",
   "module.internal_service[\"llm-proxy\"].railway_service.this",
   "module.internal_service[\"llm-proxy\"].railway_variable_collection.this",
-  "planetscale_postgres_branch.this[0]",
-  "planetscale_postgres_branch_role.app[0]",
   "railway_project.this"
 ] | sort) and
 all(.resource_changes[] | select(.mode == "managed");

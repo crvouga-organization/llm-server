@@ -25,35 +25,23 @@ mock_provider "cloudflare" {
     defaults = { result = [{ id = "group-id", name = "Workers R2 Storage Bucket Item Write", scopes = [] }] }
   }
 }
-mock_provider "planetscale" {
-  mock_resource "planetscale_postgres_branch_role" {
-    defaults = {
-      username        = "app.abc"
-      password        = "pw"
-      access_host_url = "host.example.com"
-      database_name   = "appdb"
-    }
-  }
-}
+mock_provider "planetscale" {}
 
 variables {
-  state_passphrase             = "test-only-passphrase-of-at-least-32-characters"
-  repository                   = "owner/app"
-  image_tag                    = "revision"
-  railway_token                = "railway-token"
-  cloudflare_api_token         = "cloudflare-token"
-  cloudflare_account_id        = "account"
-  planetscale_service_token_id = "planetscale-id"
-  planetscale_service_token    = "planetscale-token"
-  project_name                 = "app"
-  image_owner                  = "owner"
-  image_prefix                 = "app"
-  postgres_organization        = "org"
-  database_name                = "appdb"
-  bucket_name                  = "app-bucket"
-  zones                        = { "example.com" = "zone-primary" }
-  primary_zone                 = "example.com"
-  app_secrets                  = { SESSION_SECRET = "session" }
+  database_url          = "postgres://app.abc:pw@db.example.psdb.cloud/appdb?sslmode=require"
+  state_passphrase      = "test-only-passphrase-of-at-least-32-characters"
+  repository            = "owner/app"
+  image_tag             = "revision"
+  railway_token         = "railway-token"
+  cloudflare_api_token  = "cloudflare-token"
+  cloudflare_account_id = "account"
+  project_name          = "app"
+  image_owner           = "owner"
+  image_prefix          = "app"
+  bucket_name           = "app-bucket"
+  zones                 = { "example.com" = "zone-primary" }
+  primary_zone          = "example.com"
+  app_secrets           = { SESSION_SECRET = "session" }
   manifest = {
     services = {
       web = {
@@ -85,7 +73,7 @@ run "hosts_the_manifest_with_own_resources" {
     error_message = "Built services use this repository's registry and run revision; others keep their image."
   }
   assert {
-    condition     = nonsensitive(local.variables["web"]).DATABASE_URL == "postgres://app.abc:pw@host.example.com/appdb?sslmode=require"
+    condition     = nonsensitive(local.variables["web"]).DATABASE_URL == "postgres://app.abc:pw@db.example.psdb.cloud/appdb?sslmode=require"
     error_message = "DATABASE_URL comes from this repository's own PlanetScale branch."
   }
   assert {
@@ -101,8 +89,8 @@ run "hosts_the_manifest_with_own_resources" {
     error_message = "Aliases resolve existing application-owned zones."
   }
   assert {
-    condition     = length(planetscale_postgres_branch.this) == 1 && length(cloudflare_r2_bucket.app) == 1
-    error_message = "A database and bucket are created only when declared."
+    condition     = length(cloudflare_r2_bucket.app) == 1
+    error_message = "Only the declared bucket is part of storage administration."
   }
 }
 
@@ -140,7 +128,7 @@ run "release_proxy_without_dns_credentials" {
     error_message = "The staged proxy must reach the restored configuration and upstream models before deployment succeeds."
   }
   assert {
-    condition     = nonsensitive(local.variables["llm-proxy"]).DATABASE_URL == "postgres://app.abc:pw@host.example.com/appdb?sslmode=require"
+    condition     = nonsensitive(local.variables["llm-proxy"]).DATABASE_URL == "postgres://app.abc:pw@db.example.psdb.cloud/appdb?sslmode=require"
     error_message = "The proxy must receive the dedicated database role."
   }
 }
@@ -170,4 +158,22 @@ run "rejects_blank_api_token" {
     cloudflare_api_token = " "
   }
   expect_failures = [var.cloudflare_api_token]
+}
+
+run "rejects_missing_database" {
+  command = plan
+  variables { database_url = "" }
+  expect_failures = [var.database_url]
+}
+
+run "rejects_plain_database_connection" {
+  command = plan
+  variables { database_url = "postgres://app:pw@db.example.psdb.cloud/appdb" }
+  expect_failures = [var.database_url]
+}
+
+run "rejects_unrelated_database_host" {
+  command = plan
+  variables { database_url = "postgres://app:pw@other.example.com/appdb?sslmode=require" }
+  expect_failures = [var.database_url]
 }

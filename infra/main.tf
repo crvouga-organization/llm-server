@@ -5,15 +5,13 @@ locals {
 
   secret_refs = { for name, service in local.services : name => try(tomap(service.secrets), { for key in try(service.secrets, []) : key => key }) }
 
-  database_enabled = var.database_name != ""
-  storage_enabled  = var.bucket_name != ""
-
-  database_url = local.database_enabled ? "postgres://${urlencode(planetscale_postgres_branch_role.app[0].username)}:${urlencode(planetscale_postgres_branch_role.app[0].password)}@${planetscale_postgres_branch_role.app[0].access_host_url}/${planetscale_postgres_branch_role.app[0].database_name}?sslmode=require" : null
+  storage_enabled = var.bucket_name != ""
+  database_url    = var.database_url
 
   variables = { for name, service in local.services : name => merge(
     { for key, value in try(service.env, {}) : key => tostring(value) },
     { for env, key in local.secret_refs[name] : env => var.app_secrets[key] },
-    local.database_enabled ? { DATABASE_URL = local.database_url } : {},
+    { DATABASE_URL = local.database_url },
     local.storage_enabled ? merge(
       {
         S3_BUCKET            = var.bucket_name
@@ -62,31 +60,15 @@ resource "railway_project" "this" {
   lifecycle { prevent_destroy = true }
 }
 
-resource "planetscale_postgres_branch" "this" {
-  count         = local.database_enabled ? 1 : 0
-  organization  = var.postgres_organization
-  database      = var.database_name
-  name          = "main"
-  region        = var.postgres_region
-  cluster_size  = var.postgres_cluster_size
-  major_version = 18
-  lifecycle { prevent_destroy = true }
+# Only the encrypted database operator root owns the branch and role.
+# Deployment review rejects these removals until the operator completes them.
+removed {
+  from = planetscale_postgres_branch.this
+  lifecycle { destroy = false }
 }
-
-resource "planetscale_postgres_branch_role" "app" {
-  count           = local.database_enabled ? 1 : 0
-  organization    = var.postgres_organization
-  database        = var.database_name
-  branch          = planetscale_postgres_branch.this[0].name
-  name            = "app"
-  inherited_roles = ["postgres"]
-  lifecycle {
-    prevent_destroy = true
-    postcondition {
-      condition     = !strcontains(self.access_host_url, "://") && !strcontains(self.access_host_url, "/")
-      error_message = "PlanetScale access_host_url must be a host so the connection URI can be assembled."
-    }
-  }
+removed {
+  from = planetscale_postgres_branch_role.app
+  lifecycle { destroy = false }
 }
 
 resource "cloudflare_r2_bucket" "app" {
