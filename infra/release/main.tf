@@ -12,8 +12,12 @@ variable "credential" {
   sensitive = true
   nullable  = false
   validation {
-    condition     = can(regex("^[0-9a-f]{64}$", var.credential.manifest_sha256)) && length(trimspace(var.credential.token)) > 0 && alltrue([for key, id in var.credential : can(regex("^[0-9a-f-]{36}$", id)) if !contains(["token", "manifest_sha256"], key)])
+    condition     = length(trimspace(var.credential.token)) > 0 && alltrue([for key, id in var.credential : can(regex("^[0-9a-f-]{36}$", id)) if !contains(["token", "manifest_sha256"], key)])
     error_message = "Provide the verified project credential and all binding IDs."
+  }
+  validation {
+    condition     = var.credential.manifest_sha256 == filesha256("${path.module}/../../hosting.json")
+    error_message = "The manifest changed. Reconcile runtime settings with the operator before releasing."
   }
 }
 
@@ -94,7 +98,6 @@ output "project_id" {
       !can(local.service.aliases) && !can(local.service.secrets) &&
       !can(local.service.hostname) && local.service.health_path == "/ready" && local.service.port == 8080 &&
       local.service.env.PORT == tostring(local.service.port) &&
-      local.ids.manifest_sha256 == filesha256("${path.module}/../../hosting.json") &&
       local.binding.projectToken.id == local.ids.token_id &&
       local.binding.projectToken.projectId == local.ids.project_id &&
       local.binding.projectToken.environmentId == local.ids.environment_id &&

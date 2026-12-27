@@ -38,6 +38,7 @@ jobs:
           done
           tofu -chdir=infra test
           tofu -chdir=infra/modules/railway-internal-service test
+          tofu -chdir=infra/release test
           tofu -chdir=infra/release/rollout test
           bash infra/release/test.sh
           bash infra/release/test-dns.sh
