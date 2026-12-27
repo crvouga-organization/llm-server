@@ -1,6 +1,6 @@
 # Proxy hostname
 
-One operator-only root owns the public Railway binding and both DNS records. The release root keeps its existing service ID, private networking, image and variables. This separation lets image updates run without changing routing. Keep the encrypted local state and plans in a restricted operator directory, with separate backups and a separately stored passphrase. Never publish plan JSON.
+One operator-only root owns the public Railway binding and both DNS records. The compute operator keeps the existing service ID, private networking and variables. The release changes only the image and deployment settings. This separation lets image updates run without changing routing. Keep the encrypted local state and plans in a restricted operator directory, with separate backups and a separately stored passphrase. Never publish plan JSON.
 
 ## Transfer
 

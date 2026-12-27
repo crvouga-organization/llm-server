@@ -26,6 +26,22 @@ jobs:
         with:
           tofu_version: 1.13.0
           tofu_wrapper: false
+      - name: Verify private service and scoped release roots
+        run: |
+          set -euo pipefail
+          TF_VAR_state_passphrase="$(openssl rand -hex 48)"
+          export TF_VAR_state_passphrase
+          for root in infra infra/modules/railway-internal-service infra/access infra/release infra/release/rollout; do
+            tofu -chdir="$root" fmt -check
+            tofu -chdir="$root" init -backend=false -input=false -lockfile=readonly
+            tofu -chdir="$root" validate
+          done
+          tofu -chdir=infra test
+          tofu -chdir=infra/modules/railway-internal-service test
+          tofu -chdir=infra/release test
+          tofu -chdir=infra/release/rollout test
+          bash infra/release/test.sh
+          bash infra/release/test-dns.sh
       - name: Verify database ownership without provider credentials
         run: |
           set -euo pipefail
@@ -107,17 +123,13 @@ jobs:
       group: deploy-${{ github.repository }}
       cancel-in-progress: false
     env:
-      TF_VAR_railway_token: ${{ secrets.RAILWAY_TOKEN }}
-      TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      TF_VAR_credential: ${{ secrets.RAILWAY_RELEASE }}
       TF_VAR_state_passphrase: ${{ secrets.PROJECT_STATE_PASSPHRASE }}
-      TF_VAR_repository: ${{ github.repository }}
-      TF_VAR_project_name: ${{ github.event.repository.name }}
+      TF_VAR_image_tag: ${{ github.sha }}
       TF_VAR_image_owner: ${{ secrets.DOCKER_USERNAME }}
-      TF_VAR_image_prefix: ${{ github.event.repository.name }}
-      TF_VAR_database_url: ${{ secrets.PROJECT_DATABASE_URL }}
       AWS_ACCESS_KEY_ID: ${{ secrets.PROJECT_STATE_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.PROJECT_STATE_SECRET_ACCESS_KEY }}
-      AWS_EC2_METADATA_DISABLED: "true"
+      AWS_EC2_METADATA_DISABLED: 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -127,11 +139,8 @@ jobs:
           tofu_version: 1.13.0
           tofu_wrapper: false
       - name: Configure state and inputs
-        env:
-          IMAGE_TAG: ${{ github.sha }}
         run: |
           set -euo pipefail
-          : "${TF_VAR_database_url:?Set PROJECT_DATABASE_URL before deploying}"
           umask 077
           jq -n --arg bucket "${{ secrets.STATE_BUCKET }}" \
                 --arg endpoint "https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com" \
@@ -140,22 +149,24 @@ jobs:
             skip_credentials_validation: true, skip_region_validation: true,
             skip_requesting_account_id: true, skip_metadata_api_check: true,
             use_path_style: true, use_lockfile: true
-          }' > infra/backend.backend.json
-          jq -n --arg repository "$TF_VAR_repository" --arg tag "$IMAGE_TAG" \
-            --argjson manifest "$(cat hosting.json)" \
-            '{ repository: $repository, image_tag: $tag, manifest: $manifest, app_secrets: {}, otel: null }' \
-            > infra/app.auto.tfvars.json
+          }' > infra/release/backend.backend.json
       - name: Initialize
-        run: tofu -chdir=infra init -input=false -lockfile=readonly -backend-config=backend.backend.json
+        run: tofu -chdir=infra/release init -input=false -lockfile=readonly -backend-config=backend.backend.json
       - name: Plan
-        run: tofu -chdir=infra plan -input=false -lock-timeout=15m -parallelism=1 -out=app.tfplan
-      - name: Review the saved deployment plan
+        run: tofu -chdir=infra/release plan -input=false -lock-timeout=15m -parallelism=1 -out=app.tfplan
+      - name: Review the encrypted deployment plan
         run: |
           set -euo pipefail
-          tofu -chdir=infra show -json app.tfplan |
+          tofu -chdir=infra/release show -json app.tfplan |
             jq -e -f scripts/review-release.jq >/dev/null
+      - name: Verify public DNS against the planned Railway bindings
+        run: |
+          set -euo pipefail
+          tofu -chdir=infra/release show -json app.tfplan | bash scripts/check-dns.sh
       - name: Apply
-        run: tofu -chdir=infra apply -input=false -lock-timeout=15m -parallelism=1 app.tfplan
+        run: tofu -chdir=infra/release apply -input=false -lock-timeout=15m -parallelism=1 app.tfplan
+      - name: Wait for the exact active Railway image
+        run: python3 scripts/verify-deployment.py
       - name: Check the independently routed proxy
         run: |
           set -euo pipefail

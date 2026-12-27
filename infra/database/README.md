@@ -1,6 +1,6 @@
 # Database administration
 
-Only the project operator runs this root. It manages the existing PlanetScale Postgres branch, its application role and the repository's `PROJECT_DATABASE_URL` secret. The release uses that connection for `DATABASE_URL` and has no database administration credential. Routine deployments cannot import or remove branches or roles.
+Only the project operator runs this root. It manages the existing PlanetScale Postgres branch, its application role and the repository's `PROJECT_DATABASE_URL` secret. The compute operator supplies the identical connection as `DATABASE_URL`. The release job reads no database credentials. Routine deployments cannot import or remove branches or roles.
 
 ## Recovery and checks
 
@@ -21,7 +21,7 @@ Expect exit code zero. Stop if any resource would change. Independently connect 
 test "$(psql -XAtq -v ON_ERROR_STOP=1 -c "select current_setting('server_version_num')::int / 10000")" = 18
 ```
 
-## Initial transfer
+## Historical database transfer
 
 1. Pause releases. Verify an encrypted full database dump and the current deployment state. Match the actual connection, branch ID, region, size, version, role grants and environment. Confirm that the new Actions secret is absent. Preserve all other secret metadata. Do not log or upload plan JSON.
 2. Preview the operator root in fresh encrypted state. Require two no-op imports and one new repository secret with exactly the current connection. Stop on a mismatch. Then plan the application root with the currently deployed image, identical application inputs, the existing connection as `TF_VAR_database_url` and temporary operator credentials.

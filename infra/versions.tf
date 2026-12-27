@@ -1,4 +1,4 @@
-# This repository's own hosting, planned from its own hosting.json.
+# Operator-only service administration. The release uses the existing project bucket.
 # Everything here is owned by this repository: its Railway project, its
 # PlanetScale database, its R2 bucket, its state. Nothing is read from,
 # written to, or delegated to any other repository or shared service.
@@ -10,7 +10,7 @@ terraform {
     cloudflare  = { source = "cloudflare/cloudflare", version = "= 5.26.0" }
     planetscale = { source = "planetscale/planetscale", version = "= 1.12.0" }
   }
-  backend "s3" {}
+  backend "local" {}
 }
 
 provider "railway" { token = var.railway_token }
